@@ -1,0 +1,6 @@
+{
+  "name": "Telecom Incident Management Platform",
+  "description": "Operational telecom NOC platform for ISP network incident detection, geographic tracking, field dispatch, and customer communication.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

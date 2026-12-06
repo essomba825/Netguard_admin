@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Circle -->
+  <circle cx="64" cy="64" r="64" fill="url(#bgGrad)" />
+
+  <!-- Subtle Outer Border -->
+  <circle cx="64" cy="64" r="62" fill="none" stroke="#334155" stroke-width="2" />
+
+  <!-- User Head/Face Silhouette -->
+  <circle cx="64" cy="48" r="22" fill="#cbd5e1" />
+
+  <!-- Headset -->
+  <path d="M 40 48 A 24 24 0 0 1 88 48" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" />
+  <rect x="36" y="42" width="6" height="12" rx="3" fill="#3b82f6" />
+  <rect x="86" y="42" width="6" height="12" rx="3" fill="#3b82f6" />
+  <path d="M 88 50 L 76 60 L 70 60" fill="none" stroke="#3b82f6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="68" cy="60" r="3" fill="#60a5fa" />
+
+  <!-- Shoulders & Vest -->
+  <path d="M 28 110 C 28 85, 42 76, 64 76 C 86 76, 100 85, 100 110 Z" fill="#94a3b8" />
+
+  <!-- Safety Vest Strips -->
+  <path d="M 46 78 L 42 110 M 82 78 L 86 110" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+
+  <!-- Tech Badge Icon -->
+  <circle cx="64" cy="98" r="7" fill="url(#accentGrad)" />
+  <path d="M 61 98 L 63 100 L 67 96" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+</svg>
