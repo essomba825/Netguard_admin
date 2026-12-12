@@ -181,6 +181,29 @@ export interface CustomerNotification {
   sentAt: string;
 }
 
+export type AnnouncementAudience = 'ALL' | 'B2B' | 'B2C' | 'POP';
+export type AnnouncementSeverity = 'INFO' | 'PROMOTION' | 'REMINDER' | 'MAINTENANCE' | 'WARNING' | 'CRITICAL';
+export type AnnouncementStatus = 'draft' | 'published' | 'archived';
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  severity: AnnouncementSeverity;
+  severityLabel?: string;
+  audience: AnnouncementAudience;
+  audienceLabel?: string;
+  targetPopId?: string;
+  targetPopCode?: string;
+  targetPopName?: string;
+  status: AnnouncementStatus;
+  statusLabel?: string;
+  publishAt: string;
+  expiresAt?: string;
+  createdByName?: string;
+  isActive?: boolean;
+}
+
 export interface NetworkMetrics {
   totalSubscribers: number;
   healthyCount: number;

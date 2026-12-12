@@ -10,7 +10,7 @@ dotenv.config({ path: process.env.NODE_ENV === 'production' ? '.env.production' 
 dotenv.config();
 
 // Django backend URL for server-side requests, configured per environment.
-const DJANGO_URL = (process.env.NETGUARD_DJANGO_URL || 'https://pelou.isroot.in:8444').replace(/\/$/, '');
+const DJANGO_URL = (process.env.NETGUARD_DJANGO_URL || 'https://costeaud.alwaysdata.net').replace(/\/$/, '');
 console.log(`[NetGuard] Django backend: ${DJANGO_URL}`);
 
 async function startServer() {

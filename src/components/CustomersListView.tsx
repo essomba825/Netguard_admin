@@ -846,6 +846,26 @@ const CustomerEditForm: React.FC<{
       </p>
     </div>
 
+    <div className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2.5">
+      <div className="flex items-start gap-2">
+        <Info className="w-3.5 h-3.5 text-sky-600 mt-0.5 shrink-0" />
+        <div className="text-[11px] leading-relaxed text-sky-900/80 space-y-0.5">
+          <p>
+            <span className="font-semibold text-sky-900">POP</span> : central optique
+            auquel l’abonné est raccordé.
+          </p>
+          <p>
+            <span className="font-semibold text-sky-900">CPE</span> : modem / ONT
+            installé chez le client.
+          </p>
+          <p>
+            <span className="font-semibold text-sky-900">Offre</span> : formule
+            commerciale souscrite.
+          </p>
+        </div>
+      </div>
+    </div>
+
     {error && (
       <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 flex items-start gap-2">
         <AlertCircle className="w-3.5 h-3.5 text-rose-600 mt-0.5 shrink-0" />
@@ -854,13 +874,17 @@ const CustomerEditForm: React.FC<{
     )}
 
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <FormField label="POP" required={missing.includes('POP')}>
+      <FormField
+        label="POP"
+        required={missing.includes('POP')}
+        hint="Ex. POP-YDE-CENTRE — Central Optique Yaoundé Centre-Ville (OLT-01)"
+      >
         <select
           value={form.popNodeId}
           onChange={(e) => onChange({ popNodeId: e.target.value })}
           className={INPUT_CLASS}
         >
-          <option value="">— Non renseigné —</option>
+          <option value="">— Aucun POP sélectionné —</option>
           {popNodes.map((pop) => (
             <option key={pop.id} value={pop.id}>
               {pop.code} — {pop.name}
@@ -869,7 +893,11 @@ const CustomerEditForm: React.FC<{
         </select>
       </FormField>
 
-      <FormField label="Offre" required={missing.includes('Offre')}>
+      <FormField
+        label="Offre"
+        required={missing.includes('Offre')}
+        hint="Ex. Entreprise fibre dédiée"
+      >
         <select
           value={form.planType}
           onChange={(e) => onChange({ planType: e.target.value })}
@@ -883,22 +911,30 @@ const CustomerEditForm: React.FC<{
         </select>
       </FormField>
 
-      <FormField label="Modèle CPE" required={missing.includes('CPE')}>
+      <FormField
+        label="Modèle CPE"
+        required={missing.includes('CPE')}
+        hint="Ex. Huawei HG8245H5"
+      >
         <input
           type="text"
           value={form.cpeModel}
           onChange={(e) => onChange({ cpeModel: e.target.value })}
-          placeholder="Ex. Nokia G-240W-A"
+          placeholder="Ex. Huawei HG8245H5"
           className={INPUT_CLASS}
         />
       </FormField>
 
-      <FormField label="N° série CPE" required={missing.includes('CPE')}>
+      <FormField
+        label="N° série CPE"
+        required={missing.includes('CPE')}
+        hint="Ex. ONT-HW-99210"
+      >
         <input
           type="text"
           value={form.cpeSerialNumber}
           onChange={(e) => onChange({ cpeSerialNumber: e.target.value })}
-          placeholder="Ex. ONT-NK-44122"
+          placeholder="Ex. ONT-HW-99210"
           className={INPUT_CLASS}
         />
       </FormField>

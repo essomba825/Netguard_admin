@@ -28,6 +28,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { Incident, CustomerNotification, Customer } from '../types/telecom';
+import { NetGuardAdminApi } from '../utils/netguardApi';
 
 interface CustomerCommunicationViewProps {
   incidents: Incident[];
@@ -37,8 +38,9 @@ interface CustomerCommunicationViewProps {
   onSendBroadcast: (
     incidentId: string,
     channel: 'SMS' | 'WhatsApp' | 'Email' | 'App Push',
-    message: string
-  ) => void;
+    message: string,
+    audience: 'ALL' | 'B2B' | 'B2C'
+  ) => Promise<void>;
 }
 
 export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps> = ({
@@ -56,12 +58,19 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
   const [channel, setChannel] = useState<'SMS' | 'WhatsApp' | 'Email' | 'App Push'>('SMS');
   const [messageText, setMessageText] = useState<string>('');
   const [draftingAi, setDraftingAi] = useState(false);
+  const [aiDraftError, setAiDraftError] = useState('');
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [broadcastError, setBroadcastError] = useState('');
 
   // Active selected incident
   const activeIncident = useMemo(() => {
     return incidents.find((i) => i.id === selectedIncidentId) || incidents[0];
   }, [incidents, selectedIncidentId]);
+  const affectedCustomers = useMemo(
+    () => customers.filter((customer) => customer.activeIncidentId === activeIncident?.id),
+    [customers, activeIncident]
+  );
 
   // Filtered incidents list
   const filteredIncidents = useMemo(() => {
@@ -141,12 +150,13 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
   }, [incidents]);
 
   // Calculate segment numbers for active incident
-  const totalImpacted = activeIncident ? activeIncident.affectedCustomersCount : 0;
-  const b2bCount = Math.round(totalImpacted * 0.08); // ~8% B2B
-  const b2cCount = Math.max(0, totalImpacted - b2bCount);
+  const totalImpacted = affectedCustomers.length;
+  const b2bCount = affectedCustomers.filter((customer) => customer.planType === 'ENTERPRISE').length;
+  const b2cCount = affectedCustomers.filter((customer) => customer.planType !== 'ENTERPRISE').length;
 
   const currentAudienceCount =
     targetAudience === 'all' ? totalImpacted : targetAudience === 'b2b' ? b2bCount : b2cCount;
+  const audienceValue = targetAudience === 'all' ? 'ALL' : targetAudience === 'b2b' ? 'B2B' : 'B2C';
 
   // Helper to format category labels in French
   const getCategoryLabel = (category: string) => {
@@ -198,22 +208,23 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
     switch (scenarioType) {
       case 'initial':
         setMessageText(
-          `Avis FAI [${num}] : Une interruption du service fibre est confirmée dans le secteur ${region}. Diagnostic en cours, nos techniciens sont mobilisés. Suivi direct : https://fai-status.cm/${num}`
+          `Avis NetGuard [${num}] : Un problème de connexion est signalé dans le secteur ${region}. Les vérifications sont en cours. Nous communiquerons une mise à jour dès que les informations seront confirmées.`
         );
         break;
       case 'update':
         setMessageText(
-          `Info FAI [${num}] : Intervention technique en cours sur l'équipement ${activeIncident.popNodeCode || 'du secteur'}. Rétablissement de la connexion estimé dans ~45 minutes. Merci de votre patience.`
+          `Mise à jour NetGuard [${num}] : Le suivi du problème dans le secteur ${region} se poursuit. Aucune heure de rétablissement n'est confirmée pour le moment. Merci de votre patience.`
         );
         break;
       case 'restored':
-        setMessageText(
-          `Avis FAI [${num}] : L'incident réseau sur le secteur ${region} est résolu. Votre accès internet est pleinement opérationnel. En cas de doute, veuillez redémarrer votre Box.`
+        setMessageText(['RESOLVED', 'CLOSED'].includes(activeIncident.stage)
+          ? `Avis NetGuard [${num}] : L'incident réseau du secteur ${region} est marqué comme résolu. Si votre connexion ne fonctionne toujours pas, signalez-le à votre opérateur.`
+          : `Mise à jour NetGuard [${num}] : Le rétablissement du service dans le secteur ${region} est en cours de vérification. Nous confirmerons la résolution après les contrôles.`
         );
         break;
       case 'maintenance':
         setMessageText(
-          `Avis FAI [Maintenance] : Des travaux d'optimisation du réseau fibre sont programmés cette nuit sur ${region}. Brèves coupures possibles de 01h à 03h.`
+          `Avis NetGuard [Maintenance] : Une opération réseau est à planifier dans le secteur ${region}. Ajoutez la date, les horaires et les perturbations prévues après confirmation avant de diffuser cet avis.`
         );
         break;
     }
@@ -222,48 +233,75 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
   const handleAiDraft = async () => {
     if (!activeIncident) return;
     setDraftingAi(true);
+    setAiDraftError('');
     try {
-      const response = await fetch('/api/ai/draft-notification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          incidentTitle: activeIncident.title,
-          incidentNumber: activeIncident.incidentNumber,
-          stage: activeIncident.stage,
-          region: activeIncident.regionName,
-          etaMinutes: 45,
-          channel: channel
-        })
+      const channelMap = {
+        SMS: 'SMS',
+        WhatsApp: 'WHATSAPP',
+        Email: 'EMAIL',
+        'App Push': 'APP_PUSH'
+      } as const;
+      const response = await NetGuardAdminApi.draftNotification({
+        incidentTitle: activeIncident.title,
+        incidentNumber: activeIncident.incidentNumber,
+        stage: activeIncident.stage,
+        region: activeIncident.regionName,
+        etaMinutes: 45,
+        channel: channelMap[channel]
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setMessageText(data.draft || '');
-      }
-    } catch (err) {
-      console.error('Failed to AI draft notification:', err);
+      setMessageText(response.draft);
+    } catch (error) {
+      setAiDraftError(error instanceof Error ? error.message : 'Gemini ne peut pas rédiger ce message.');
     } finally {
       setDraftingAi(false);
     }
   };
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedIncidentId || !messageText.trim()) return;
+    if (!selectedIncidentId || !messageText.trim() || sendingBroadcast) return;
 
-    onSendBroadcast(selectedIncidentId, channel, messageText.trim());
-    setSentSuccess(true);
-    setTimeout(() => setSentSuccess(false), 3500);
+    setSendingBroadcast(true);
+    setSentSuccess(false);
+    setBroadcastError('');
+    try {
+      await onSendBroadcast(
+        selectedIncidentId,
+        channel,
+        messageText.trim(),
+        audienceValue
+      );
+      setSentSuccess(true);
+      setTimeout(() => setSentSuccess(false), 5000);
+    } catch (error) {
+      setBroadcastError(error instanceof Error ? error.message : 'La diffusion a échoué.');
+    } finally {
+      setSendingBroadcast(false);
+    }
   };
 
   // Broadcast to all correlated incidents in a cluster
-  const handleCorrelatedClusterBroadcast = (clusterIncidents: Incident[]) => {
-    if (!messageText.trim()) return;
-    clusterIncidents.forEach((inc) => {
-      onSendBroadcast(inc.id, channel, messageText.trim());
-    });
-    setSentSuccess(true);
-    setTimeout(() => setSentSuccess(false), 3500);
+  const handleCorrelatedClusterBroadcast = async (clusterIncidents: Incident[]) => {
+    if (!messageText.trim() || sendingBroadcast) return;
+    setSendingBroadcast(true);
+    setSentSuccess(false);
+    setBroadcastError('');
+    try {
+      await Promise.all(clusterIncidents.map((inc) =>
+        onSendBroadcast(
+          inc.id,
+          channel,
+          messageText.trim(),
+          audienceValue
+        )
+      ));
+      setSentSuccess(true);
+      setTimeout(() => setSentSuccess(false), 5000);
+    } catch (error) {
+      setBroadcastError(error instanceof Error ? error.message : 'La diffusion du groupe a échoué.');
+    } finally {
+      setSendingBroadcast(false);
+    }
   };
 
   return (
@@ -312,6 +350,23 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
           </div>
         </div>
       </div>
+
+      {sentSuccess && (
+        <div role="status" className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800">
+          <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>Demande de diffusion enregistrée. Consultez l’historique pour suivre le statut de livraison.</span>
+        </div>
+      )}
+      {broadcastError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800">
+          Échec de la diffusion : {broadcastError}
+        </div>
+      )}
+      {aiDraftError && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+          Génération du message indisponible : {aiDraftError}
+        </div>
+      )}
 
       {/* Mode Switcher Tabs & Filters */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-slate-100 p-1.5 sm:p-2 rounded-xl border border-slate-200">
@@ -817,20 +872,19 @@ export const CustomerCommunicationView: React.FC<CustomerCommunicationViewProps>
                   </div>
                 </div>
 
-                {sentSuccess && (
-                  <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Message transmis avec succès à la passerelle pour la panne <strong>{activeIncident?.incidentNumber}</strong> ({currentAudienceCount} abonnés ciblés) !</span>
-                  </div>
-                )}
-
                 <button
                   type="submit"
-                  disabled={!messageText.trim()}
+                  disabled={!messageText.trim() || currentAudienceCount === 0 || sendingBroadcast}
                   className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Lancer la Diffusion pour CETTE Panne ({currentAudienceCount} Abonnés Ciblés)</span>
+                  <span>
+                    {sendingBroadcast
+                      ? 'Envoi en cours…'
+                      : currentAudienceCount === 0
+                        ? 'Aucun client affecté dans cette cible'
+                        : `Lancer la Diffusion pour CETTE Panne (${currentAudienceCount} Abonnés Ciblés)`}
+                  </span>
                 </button>
               </form>
             </div>

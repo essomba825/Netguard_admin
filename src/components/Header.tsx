@@ -11,8 +11,11 @@ import {
   X,
   ArrowLeft,
   Sparkles,
+  Bot,
   LogOut,
-  UserCircle2
+  UserCircle2,
+  Megaphone,
+  CreditCard
 } from 'lucide-react';
 import { NetworkMetrics } from '../types/telecom';
 
@@ -45,6 +48,9 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'customers', label: 'Clients', icon: UserCircle2, incomplete: incompleteCustomersCount },
     { id: 'technicians', label: 'Équipes', icon: Users },
     { id: 'communication', label: 'Messages', icon: MessageSquare },
+    { id: 'announcements', label: 'Annonces', icon: Megaphone },
+    { id: 'payments', label: 'Facturation', icon: CreditCard },
+    { id: 'copilot', label: 'Gemini', icon: Bot },
     { id: 'gateway-sms', label: 'SMS Gateway', icon: Radio },
     { id: 'django-models', label: 'API', icon: Code2 },
   ];

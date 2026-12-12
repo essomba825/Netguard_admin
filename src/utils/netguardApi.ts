@@ -9,7 +9,7 @@ const ENV_URL = (import.meta as any).env?.VITE_NETGUARD_API_URL as string | unde
 
 export function getBaseUrl(): string {
   const runtimeOverride = localStorage.getItem('netguard_api_url_override');
-  return (ENV_URL || runtimeOverride || 'https://pelou.isroot.in:8444').replace(/\/$/, '');
+  return (ENV_URL || runtimeOverride || 'https://costeaud.alwaysdata.net').replace(/\/$/, '');
 }
 /**
  * Turn a Django/DRF error response into a short French-readable message.
@@ -41,6 +41,16 @@ export class NetGuardAdminApi {
     localStorage.setItem('netguard_admin_token', token);
   }
 
+  static getRefreshToken(): string | null {
+    return localStorage.getItem('netguard_admin_refresh_token');
+  }
+
+  static setRefreshToken(token: string) {
+    localStorage.setItem('netguard_admin_refresh_token', token);
+  }
+
+  static refreshPromise: Promise<boolean> | null = null;
+
   static async login(email: string, password: string): Promise<any> {
     const res = await this.request('auth/login/', {
       method: 'POST',
@@ -48,6 +58,7 @@ export class NetGuardAdminApi {
     });
     if (res.access) {
       this.setAuthToken(res.access);
+      if (res.refresh) this.setRefreshToken(res.refresh);
       localStorage.setItem('netguard_admin_user', JSON.stringify(res.user));
     }
     return res;
@@ -55,7 +66,43 @@ export class NetGuardAdminApi {
 
   static logout() {
     localStorage.removeItem('netguard_admin_token');
+    localStorage.removeItem('netguard_admin_refresh_token');
     localStorage.removeItem('netguard_admin_user');
+  }
+
+  static async refreshSession(): Promise<boolean> {
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      const refresh = this.getRefreshToken();
+      if (!refresh) return false;
+
+      try {
+        const response = await fetch(`${getBaseUrl()}/api/v1/auth/refresh/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh })
+        });
+        if (!response.ok) {
+          this.logout();
+          return false;
+        }
+        const data = await response.json();
+        if (!data.access) {
+          this.logout();
+          return false;
+        }
+        this.setAuthToken(data.access);
+        if (data.refresh) this.setRefreshToken(data.refresh);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
   }
 
   static clearSession() {
@@ -83,6 +130,10 @@ export class NetGuardAdminApi {
     
     try {
       const response = await fetch(url, { ...options, headers });
+      if (response.status === 401 && endpoint !== 'auth/login/' && endpoint !== 'auth/refresh/') {
+        const refreshed = await this.refreshSession();
+        if (refreshed) return this.request(endpoint, options);
+      }
       if (!response.ok) {
         throw new Error(await describeError(response));
       }
@@ -104,6 +155,37 @@ export class NetGuardAdminApi {
   static async getIncidents(): Promise<any[]> {
     const res = await this.request('incidents/');
     return res.results || res;
+  }
+
+  static async planCopilotAction(
+    message: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }>
+  ): Promise<any> {
+    return this.request('ai/copilot/', {
+      method: 'POST',
+      body: JSON.stringify({ message, history })
+    });
+  }
+
+  static async executeCopilotAction(actionId: string): Promise<any> {
+    return this.request('ai/copilot/execute/', {
+      method: 'POST',
+      body: JSON.stringify({ actionId, approved: true })
+    });
+  }
+
+  static async draftNotification(payload: {
+    incidentTitle: string;
+    incidentNumber: string;
+    stage: string;
+    region: string;
+    etaMinutes: number;
+    channel: 'SMS' | 'WHATSAPP' | 'EMAIL' | 'APP_PUSH';
+  }): Promise<{ draft: string; provider: string }> {
+    return this.request('ai/draft-notification/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   }
 
   static async getCustomers(): Promise<any[]> {
@@ -186,8 +268,9 @@ export class NetGuardAdminApi {
 
   static async sendBroadcast(payload: {
     incident_id: string;
-    channel: string;
+    channel: 'SMS' | 'WHATSAPP' | 'EMAIL' | 'APP_PUSH';
     message: string;
+    audience: 'ALL' | 'B2B' | 'B2C';
   }): Promise<any> {
     return this.request('communications/send/', {
       method: 'POST',
@@ -198,6 +281,88 @@ export class NetGuardAdminApi {
   static async getNotifications(): Promise<any[]> {
     const res = await this.request('communications/history/');
     return res.results || res;
+  }
+
+  static async getAnnouncements(): Promise<any[]> {
+    const res = await this.request('communications/announcements/');
+    return res.results || res;
+  }
+
+  static async createAnnouncement(payload: any): Promise<any> {
+    return this.request('communications/announcements/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async updateAnnouncement(announcementId: string, payload: any): Promise<any> {
+    return this.request(`communications/announcements/${announcementId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async deleteAnnouncement(announcementId: string): Promise<any> {
+    return this.request(`communications/announcements/${announcementId}/`, {
+      method: 'DELETE'
+    });
+  }
+
+  static async getBillingPlans(): Promise<any[]> {
+    const res = await this.request('billing/plans/');
+    return res.results || res;
+  }
+
+  static async createBillingPlan(payload: any): Promise<any> {
+    return this.request('billing/plans/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async updateBillingPlan(planId: string, payload: any): Promise<any> {
+    return this.request(`billing/plans/${planId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async getInvoices(): Promise<any[]> {
+    const res = await this.request('billing/invoices/');
+    return res.results || res;
+  }
+
+  static async createInvoice(payload: any): Promise<any> {
+    return this.request('billing/invoices/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async generateMonthlyInvoices(): Promise<any> {
+    return this.request('billing/invoices/generate-monthly/', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  }
+
+  static async getPayments(): Promise<any[]> {
+    const res = await this.request('billing/payments/');
+    return res.results || res;
+  }
+
+  static async confirmPayment(paymentId: string, transactionId = ''): Promise<any> {
+    return this.request(`billing/payments/${paymentId}/confirm/`, {
+      method: 'POST',
+      body: JSON.stringify({ transaction_id: transactionId })
+    });
+  }
+
+  static async rejectPayment(paymentId: string, note = ''): Promise<any> {
+    return this.request(`billing/payments/${paymentId}/reject/`, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    });
   }
 
   static async getGatewaySentSMS(): Promise<any[]> {

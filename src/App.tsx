@@ -8,6 +8,9 @@ import { GeographicMapView } from './components/GeographicMapView';
 import { CustomersListView } from './components/CustomersListView';
 import { TechnicianManagementView } from './components/TechnicianManagementView';
 import { CustomerCommunicationView } from './components/CustomerCommunicationView';
+import { AnnouncementsView } from './components/AnnouncementsView';
+import { PaymentsView } from './components/PaymentsView';
+import { NocCopilotView } from './components/NocCopilotView';
 import { GatewaySmsLogsView } from './components/GatewaySmsLogsView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { DjangoModelsView } from './components/DjangoModelsView';
@@ -25,6 +28,7 @@ import {
   IncidentStage,
   NetworkMetrics,
   CustomerNotification,
+  Announcement,
   POPNode,
   Technician,
   TechnicianStatus,
@@ -79,6 +83,7 @@ export default function App() {
   const [popNodes, setPopNodes] = useState<POPNode[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [metrics, setMetrics] = useState<NetworkMetrics>(EMPTY_METRICS);
   const [groupedClusters, setGroupedClusters] = useState<AutoGroupResult[]>([]);
 
@@ -130,14 +135,15 @@ export default function App() {
 
   const fetchDashboardData = async () => {
     try {
-      const [incidentsData, customersData, popNodesData, techniciansData, overviewMetrics, notificationsData, assignmentsData] = await Promise.all([
+      const [incidentsData, customersData, popNodesData, techniciansData, overviewMetrics, notificationsData, assignmentsData, announcementsData] = await Promise.all([
         NetGuardAdminApi.getIncidents(),
         NetGuardAdminApi.getCustomers(),
         NetGuardAdminApi.getPopNodes(),
         NetGuardAdminApi.getTechnicians(),
         NetGuardAdminApi.getOverview(),
         NetGuardAdminApi.getNotifications().catch(() => []),
-        NetGuardAdminApi.getAssignments().catch(() => [])
+        NetGuardAdminApi.getAssignments().catch(() => []),
+        NetGuardAdminApi.getAnnouncements().catch(() => [])
       ]);
 
       const assignmentsByIncident = new Map<string, any>();
@@ -259,12 +265,32 @@ export default function App() {
         sentAt: n.sent_at
       }));
 
+      const mappedAnnouncements: Announcement[] = (announcementsData || []).map((a: any) => ({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        severity: a.severity,
+        severityLabel: a.severity_label,
+        audience: a.audience,
+        audienceLabel: a.audience_label,
+        targetPopId: a.target_pop || undefined,
+        targetPopCode: a.target_pop_code || undefined,
+        targetPopName: a.target_pop_name || undefined,
+        status: a.status,
+        statusLabel: a.status_label,
+        publishAt: a.publish_at,
+        expiresAt: a.expires_at || undefined,
+        createdByName: a.created_by_name || undefined,
+        isActive: a.is_active
+      }));
+
       setIncidents(mappedIncidents);
       setCustomers(mappedCustomers);
       setPopNodes(mappedPopNodes);
       setTechnicians(mappedTechnicians);
       setMetrics(overviewMetrics);
       setNotifications(mappedNotifications);
+      setAnnouncements(mappedAnnouncements);
 
       if (mappedIncidents.length > 0 && !selectedIncidentId) {
         setSelectedIncidentId(mappedIncidents[0].id);
@@ -451,18 +477,38 @@ export default function App() {
   const handleSendBroadcast = async (
     incidentId: string,
     channel: 'SMS' | 'WhatsApp' | 'Email' | 'App Push',
-    message: string
+    message: string,
+    audience: 'ALL' | 'B2B' | 'B2C'
   ) => {
-    try {
-      await NetGuardAdminApi.sendBroadcast({
-        incident_id: incidentId,
-        channel,
-        message
-      });
-      await fetchDashboardData();
-    } catch (e) {
-      console.error('Failed to send broadcast on backend', e);
-    }
+    const channelMap = {
+      SMS: 'SMS',
+      WhatsApp: 'WHATSAPP',
+      Email: 'EMAIL',
+      'App Push': 'APP_PUSH'
+    } as const;
+    await NetGuardAdminApi.sendBroadcast({
+      incident_id: incidentId,
+      channel: channelMap[channel],
+      message,
+      audience
+    });
+    void fetchDashboardData();
+  };
+
+  // Announcements published from the NOC toward the NetGuard customer app
+  const handleCreateAnnouncement = async (payload: any) => {
+    await NetGuardAdminApi.createAnnouncement(payload);
+    await fetchDashboardData();
+  };
+
+  const handleUpdateAnnouncement = async (announcementId: string, payload: any) => {
+    await NetGuardAdminApi.updateAnnouncement(announcementId, payload);
+    await fetchDashboardData();
+  };
+
+  const handleDeleteAnnouncement = async (announcementId: string) => {
+    await NetGuardAdminApi.deleteAnnouncement(announcementId);
+    await fetchDashboardData();
   };
 
   // Update Technician Status
@@ -667,6 +713,21 @@ export default function App() {
             onNavigateTab={setActiveTab}
           />
         )}
+
+        {activeTab === 'payments' && <PaymentsView />}
+
+        {activeTab === 'announcements' && (
+          <AnnouncementsView
+            announcements={announcements}
+            popNodes={popNodes}
+            onCreateAnnouncement={handleCreateAnnouncement}
+            onUpdateAnnouncement={handleUpdateAnnouncement}
+            onDeleteAnnouncement={handleDeleteAnnouncement}
+            currentUser={currentUser}
+          />
+        )}
+
+        {activeTab === 'copilot' && <NocCopilotView />}
 
         {activeTab === 'gateway-sms' && <GatewaySmsLogsView />}
 

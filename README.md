@@ -26,7 +26,7 @@ The browser app reads `VITE_NETGUARD_API_URL`; the Express server reads
 
 - Local development: set both values in `.env.local` to `http://localhost:8000`.
 - Production: set both values in `.env.production` to
-  `https://pelou.isroot.in:8444`, build with `npm run build`, then start the
+  `https://costeaud.alwaysdata.net`, build with `npm run build`, then start the
   server with `NODE_ENV=production npm start`.
 
 Vite embeds `VITE_NETGUARD_API_URL` at build time, so rebuild after changing
